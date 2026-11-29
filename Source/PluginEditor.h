@@ -11,9 +11,21 @@ class VintageBrassLookAndFeel : public juce::LookAndFeel_V4
 public:
     VintageBrassLookAndFeel();
 
+    juce::Font getLabelFont(juce::Label &label) override;
+    juce::Font getTextButtonFont(juce::TextButton &button, int buttonHeight) override;
+    juce::Label *createSliderTextBox(juce::Slider &slider) override;
+
     void drawRotarySlider(juce::Graphics &g, int x, int y, int width, int height,
                           float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
                           juce::Slider &slider) override;
+
+    void drawLinearSlider(juce::Graphics &g, int x, int y, int width, int height,
+                          float sliderPos, float minSliderPos, float maxSliderPos,
+                          juce::Slider::SliderStyle style, juce::Slider &slider) override;
+
+    void drawToggleButton(juce::Graphics &g, juce::ToggleButton &button,
+                          bool shouldDrawButtonAsHighlighted,
+                          bool shouldDrawButtonAsDown) override;
 };
 
 class WaxCylinderAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -32,7 +44,10 @@ private:
 
     void timerCallback() override;
     void configureKnob(juce::Slider &slider, juce::Label &label, const juce::String &title);
+    void configureMiniIOKnob(juce::Slider &slider, juce::Label &label, const juce::String &title,
+                             juce::Colour accentColour, bool bipolar);
     void updateEraSelection(int eraIdx);
+    static juce::String formatTimeMMSS(double seconds);
 
     WaxCylinderAudioProcessor &audioProcessor;
     VintageBrassLookAndFeel brassLookAndFeel;
@@ -41,18 +56,25 @@ private:
     PhonographPlayerComponent phonograph;
     std::array<std::unique_ptr<CylinderIconButton>, 4> eraButtons;
 
-    // Antique Brass Wax Meter
+    // Antique Brass Wax Meter (CLEAN -> CHUNKY)
     BrassWaxMeter waxMeter;
 
-    // Secondary Brass Knobs & Motor Noise Switch
-    juce::Slider hornSlider, wearSlider, wobbleSlider, outputSlider;
-    juce::Label hornLabel, wearLabel, wobbleLabel, outputLabel;
-    juce::ToggleButton motorNoiseToggle{"SPIN NOISE ALWAYS ON"};
+    // 2x2 Main Brass Knobs (HORN, WEAR, WOBBLE, MOLD) + Spin Noise Toggle Switch
+    juce::Slider hornSlider, wearSlider, wobbleSlider, moldSlider;
+    juce::Label hornLabel, wearLabel, wobbleLabel, moldLabel;
+    juce::ToggleButton motorNoiseToggle{"SPIN NOISE"};
 
-    // Standalone Audio Test Bar (only visible in Standalone app)
-    juce::TextButton loadAudioButton{"LOAD AUDIO"};
+    // Minimal FabFilter / FS_DISTORTION_1 Style Footer Strip (IN, DRY, WET)
+    juce::Slider inputGainSlider, dryLevelSlider, wetLevelSlider;
+    juce::Label inputGainLabel, dryLevelLabel, wetLevelLabel;
+
+    // Standalone Audio Test Bar + Timeline Scrub Slider (only visible in Standalone app)
+    juce::TextButton loadAudioButton{"LOAD"};
     juce::TextButton playAudioButton{"PLAY"};
     juce::Label audioFileLabel;
+    juce::Label timelineTimeLabel;
+    juce::Slider timelineSlider;
+    bool isScrubbingTimeline = false;
     std::unique_ptr<juce::FileChooser> audioFileChooser;
 
     // Parameter Attachments (MUST remain declared AFTER all UI components)
@@ -60,10 +82,11 @@ private:
     std::unique_ptr<juce::ParameterAttachment> waxMeterAtt;
     std::unique_ptr<juce::ParameterAttachment> wobbleTugAtt;
 
-    std::unique_ptr<SliderAttachment> hornAtt, wearAtt, wobbleKnobAtt, outputAtt;
+    std::unique_ptr<SliderAttachment> hornAtt, wearAtt, wobbleKnobAtt, moldAtt;
+    std::unique_ptr<SliderAttachment> inputGainAtt, dryLevelAtt, wetLevelAtt;
     std::unique_ptr<ButtonAttachment> motorNoiseAtt;
 
-    int currentEraIndex = 1;
+    int currentEraIndex = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaxCylinderAudioProcessorEditor)
 };

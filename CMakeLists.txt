@@ -16,17 +16,22 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(WaxCylinder
-    COMPANY_NAME                "EdisoniaDSP"
+    COMPANY_NAME                "FS Audio"
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE
     NEEDS_MIDI_OUTPUT           FALSE
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     FALSE
-    PLUGIN_MANUFACTURER_CODE    EdDp
+    PLUGIN_MANUFACTURER_CODE    FsAu
     PLUGIN_CODE                 WxCy
     FORMATS                     VST3 Standalone
     PRODUCT_NAME                "Wax Cylinder"
+)
+
+juce_add_binary_data(WaxCylinderAssets
+    SOURCES
+        Assets/OldStandardTT-Regular.ttf
 )
 
 target_sources(WaxCylinder
@@ -45,6 +50,7 @@ target_compile_definitions(WaxCylinder
 
 target_link_libraries(WaxCylinder
     PRIVATE
+        WaxCylinderAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

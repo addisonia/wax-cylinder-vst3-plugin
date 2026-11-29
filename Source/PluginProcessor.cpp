@@ -14,40 +14,84 @@ juce::AudioProcessorValueTreeState::ParameterLayout WaxCylinderAudioProcessor::c
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
+    const auto &brownEra = WaxDSP::getEraProfiles()[0];
+
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID{"era", 1}, "Cylinder Era",
         juce::StringArray{"1888 Brown Wax", "1902 Gold Moulded", "1912 Blue Amberol", "1926 Pre-Vinyl"},
-        1));
+        0));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"wax", 1}, "Wax Meter",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 68.0f,
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), brownEra.defaultWax,
         juce::AudioParameterFloatAttributes().withLabel("%")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"wobble", 1}, "Wobble",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 22.0f,
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), brownEra.defaultWobble,
         juce::AudioParameterFloatAttributes().withLabel("%")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"horn", 1}, "Horn",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 65.0f,
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), brownEra.defaultHorn,
         juce::AudioParameterFloatAttributes().withLabel("%")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"wear", 1}, "Wear",
-        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 45.0f,
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), brownEra.defaultWear,
         juce::AudioParameterFloatAttributes().withLabel("%")));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"output", 1}, "Output",
-        juce::NormalisableRange<float>(-18.0f, 12.0f, 0.1f), 0.0f,
+        juce::ParameterID{"mold", 1}, "Mold",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), brownEra.defaultMold,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"inputGain", 1}, "Input",
+        juce::NormalisableRange<float>(-18.0f, 18.0f, 0.1f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"dryLevel", 1}, "Dry",
+        juce::NormalisableRange<float>(0.0f, 100.0f, 0.5f), 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"wetLevel", 1}, "Wet",
+        juce::NormalisableRange<float>(-60.0f, 12.0f, 0.1f, 1.8f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     params.push_back(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID{"motorNoise", 1}, "Continuous Spin Noise", false));
+        juce::ParameterID{"motorNoise", 1}, "Spin Noise", false));
 
     return {params.begin(), params.end()};
+}
+
+void WaxCylinderAudioProcessor::resetCurrentEraParameters()
+{
+    setTugStress(0.0f);
+
+    const int eraIdx = juce::jlimit(0, 3,
+                                    static_cast<int>(std::lround(apvts.getRawParameterValue("era")->load())));
+    const auto &era = WaxDSP::getEraProfiles()[static_cast<size_t>(eraIdx)];
+
+    auto setParam = [this](const char *paramID, float plainValue)
+    {
+        if (auto *param = apvts.getParameter(paramID))
+        {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost(param->convertTo0to1(plainValue));
+            param->endChangeGesture();
+        }
+    };
+
+    // Reset mechanical & tone parameters to realistic defaults for the active cylinder era.
+    // Deliberately preserves the selected era and IN / DRY / WET levels.
+    setParam("wax", era.defaultWax);
+    setParam("wobble", era.defaultWobble);
+    setParam("horn", era.defaultHorn);
+    setParam("wear", era.defaultWear);
+    setParam("mold", era.defaultMold);
 }
 
 juce::File WaxCylinderAudioProcessor::getTestAudioPrefsFile()
@@ -69,11 +113,13 @@ bool WaxCylinderAudioProcessor::loadTestAudioFile(const juce::File &file)
         return false;
 
     const int numChannels = juce::jlimit(1, 2, static_cast<int>(reader->numChannels));
-    const int maxSamples = static_cast<int>(reader->sampleRate * 180.0);
+    const int maxSamples = static_cast<int>(reader->sampleRate * 900.0);
     const int numSamples = static_cast<int>(juce::jmin<juce::int64>(reader->lengthInSamples, maxSamples));
 
     juce::AudioBuffer<float> tempBuffer(numChannels, numSamples);
     reader->read(&tempBuffer, 0, numSamples, 0, true, numChannels > 1);
+
+    const double durationSec = static_cast<double>(numSamples) / juce::jmax(1.0, reader->sampleRate);
 
     {
         const juce::SpinLock::ScopedLockType lock(testAudioLock);
@@ -83,6 +129,9 @@ bool WaxCylinderAudioProcessor::loadTestAudioFile(const juce::File &file)
         loadedTestAudioName = file.getFileName();
     }
 
+    testAudioPosNorm.store(0.0);
+    testAudioDurationSec.store(durationSec);
+    pendingSeekNormalized.store(-1.0);
     testAudioLoaded.store(true);
     getTestAudioPrefsFile().replaceWithText(file.getFullPathName());
     return true;
@@ -108,6 +157,13 @@ juce::String WaxCylinderAudioProcessor::getLoadedTestAudioName() const
 {
     const juce::SpinLock::ScopedLockType lock(testAudioLock);
     return loadedTestAudioName;
+}
+
+void WaxCylinderAudioProcessor::seekTestAudioNormalized(double normalizedPos) noexcept
+{
+    const double clamped = juce::jlimit(0.0, 0.9999, normalizedPos);
+    pendingSeekNormalized.store(clamped);
+    testAudioPosNorm.store(clamped);
 }
 
 bool WaxCylinderAudioProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
@@ -139,6 +195,7 @@ void WaxCylinderAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
 
     dcBlockers.assign(numChannels, WaxDSP::DCBlocker{});
     grooveSlewState.assign(numChannels, 0.0f);
+    moldVeilLP.assign(numChannels, 0.0f);
     noiseGenerators.resize(numChannels);
     for (size_t ch = 0; ch < numChannels; ++ch)
         noiseGenerators[ch].reset(0x51A7C3E1u + static_cast<uint32_t>(ch) * 0x9E3779B9u);
@@ -150,6 +207,7 @@ void WaxCylinderAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     eraLPF2.prepare(spec);
     hornPeak1.prepare(spec);
     hornPeak2.prepare(spec);
+    waxChunkPeak.prepare(spec);
 
     lastEraIdx = -1;
     lastWaxNorm = lastHornNorm = lastWearNorm = -1.0f;
@@ -160,12 +218,22 @@ void WaxCylinderAudioProcessor::prepareToPlay(double sampleRate, int samplesPerB
     smoothedWobble.reset(sampleRate, 0.035);
     smoothedWobble.setCurrentAndTargetValue(apvts.getRawParameterValue("wobble")->load() / 100.0f);
 
+    smoothedMold.reset(sampleRate, 0.035);
+    smoothedMold.setCurrentAndTargetValue(apvts.getRawParameterValue("mold")->load() / 100.0f);
+
     smoothedTugDelayMs.reset(sampleRate, 0.14);
     smoothedTugDelayMs.setCurrentAndTargetValue(0.0f);
 
-    smoothedOutputGain.reset(sampleRate, 0.02);
-    smoothedOutputGain.setCurrentAndTargetValue(
-        juce::Decibels::decibelsToGain(apvts.getRawParameterValue("output")->load()));
+    smoothedInputGain.reset(sampleRate, 0.02);
+    smoothedInputGain.setCurrentAndTargetValue(
+        juce::Decibels::decibelsToGain(apvts.getRawParameterValue("inputGain")->load()));
+
+    smoothedDryGain.reset(sampleRate, 0.02);
+    smoothedDryGain.setCurrentAndTargetValue(apvts.getRawParameterValue("dryLevel")->load() / 100.0f);
+
+    smoothedWetGain.reset(sampleRate, 0.02);
+    const float initWetDb = apvts.getRawParameterValue("wetLevel")->load();
+    smoothedWetGain.setCurrentAndTargetValue(initWetDb <= -59.5f ? 0.0f : juce::Decibels::decibelsToGain(initWetDb));
 
     wowPhase = 0.0;
     flutterPhase = 0.0;
@@ -189,21 +257,19 @@ void WaxCylinderAudioProcessor::updateFilters(int eraIdx, float waxNorm, float h
     const auto &era = WaxDSP::getEraProfiles()[static_cast<size_t>(eraIdx)];
     const float maxSafeFreq = static_cast<float>(currentSampleRate * 0.44);
 
-    // Narrower bandwidth as Wax Meter and Wear rise
-    const float effHP = juce::jlimit(25.0f, maxSafeFreq * 0.25f,
-                                     45.0f + (era.hpFreq - 45.0f) * (0.35f + 0.65f * waxNorm));
-    const float wearDull = 1.0f - wearNorm * 0.26f;
-    const float effLP = juce::jlimit(500.0f, maxSafeFreq,
-                                     (era.lpFreq * wearDull) * (1.55f - 0.55f * waxNorm));
+    const float effHP = juce::jlimit(30.0f, maxSafeFreq * 0.25f, era.hpFreq);
+    const float wearDull = 1.0f - wearNorm * 0.24f;
+    const float waxDull = 1.12f - waxNorm * 0.26f;
+    const float effLP = juce::jlimit(500.0f, maxSafeFreq, era.lpFreq * wearDull * waxDull);
 
-    const float hornScale = (0.15f + 1.15f * hornNorm) * (0.25f + 0.75f * waxNorm);
+    const float hornScale = 0.20f + 1.15f * hornNorm;
 
     *eraHPF.state = *juce::dsp::IIR::Coefficients<float>::makeHighPass(
-        currentSampleRate, effHP, 0.75f);
+        currentSampleRate, effHP, 0.78f);
     *eraLPF1.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(
-        currentSampleRate, effLP, 0.78f);
+        currentSampleRate, effLP, 0.80f);
     *eraLPF2.state = *juce::dsp::IIR::Coefficients<float>::makeLowPass(
-        currentSampleRate, juce::jmin(maxSafeFreq, effLP * 1.15f), 0.707f);
+        currentSampleRate, juce::jmin(maxSafeFreq, effLP * 1.12f), 0.707f);
 
     *hornPeak1.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter(
         currentSampleRate,
@@ -216,6 +282,12 @@ void WaxCylinderAudioProcessor::updateFilters(int eraIdx, float waxNorm, float h
         juce::jmin(maxSafeFreq, era.hornFreq2),
         era.hornQ2,
         juce::Decibels::decibelsToGain(era.hornGain2Db * hornScale));
+
+    *waxChunkPeak.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter(
+        currentSampleRate,
+        juce::jmin(maxSafeFreq, 480.0f),
+        1.15f,
+        juce::Decibels::decibelsToGain(waxNorm * 4.2f));
 
     lastEraIdx = eraIdx;
     lastWaxNorm = waxNorm;
@@ -234,17 +306,23 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
     for (auto i = totalNumInputChannels; i < totalNumOutputChannels; ++i)
         buffer.clear(i, 0, numSamples);
 
-    // Standalone Audio Test Player (WAV / MP3 / FLAC / AIFF)
+    // Standalone Audio Test Player + Timeline Scrubbing
     if (isStandalone() && testAudioLoaded.load())
     {
         buffer.clear();
-        if (testAudioPlaying.load())
+        const juce::SpinLock::ScopedTryLockType lock(testAudioLock);
+        if (lock.isLocked() && testAudioBuffer.getNumSamples() > 1)
         {
-            const juce::SpinLock::ScopedTryLockType lock(testAudioLock);
-            if (lock.isLocked() && testAudioBuffer.getNumSamples() > 1)
+            const int srcSamples = testAudioBuffer.getNumSamples();
+            const int srcChannels = testAudioBuffer.getNumChannels();
+
+            const double reqSeek = pendingSeekNormalized.exchange(-1.0);
+            if (reqSeek >= 0.0)
+                testAudioPlayhead = juce::jlimit(0.0, static_cast<double>(srcSamples - 1),
+                                                 reqSeek * static_cast<double>(srcSamples));
+
+            if (testAudioPlaying.load())
             {
-                const int srcSamples = testAudioBuffer.getNumSamples();
-                const int srcChannels = testAudioBuffer.getNumChannels();
                 const double ratio = testAudioSampleRate / currentSampleRate;
 
                 for (int s = 0; s < numSamples; ++s)
@@ -266,17 +344,21 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
                         testAudioPlayhead -= static_cast<double>(srcSamples);
                 }
             }
+
+            testAudioPosNorm.store(testAudioPlayhead / static_cast<double>(srcSamples));
         }
     }
 
-    // Read Parameters
     const int eraIdx = juce::jlimit(0, 3,
                                     static_cast<int>(std::lround(apvts.getRawParameterValue("era")->load())));
     const float waxNorm = apvts.getRawParameterValue("wax")->load() / 100.0f;
     const float wobbleNorm = apvts.getRawParameterValue("wobble")->load() / 100.0f;
     const float hornNorm = apvts.getRawParameterValue("horn")->load() / 100.0f;
     const float wearNorm = apvts.getRawParameterValue("wear")->load() / 100.0f;
-    const float outDb = apvts.getRawParameterValue("output")->load();
+    const float moldNorm = apvts.getRawParameterValue("mold")->load() / 100.0f;
+    const float inDb = apvts.getRawParameterValue("inputGain")->load();
+    const float dryNorm = apvts.getRawParameterValue("dryLevel")->load() / 100.0f;
+    const float wetDb = apvts.getRawParameterValue("wetLevel")->load();
     const bool motorOn = apvts.getRawParameterValue("motorNoise")->load() > 0.5f;
 
     const auto &era = WaxDSP::getEraProfiles()[static_cast<size_t>(eraIdx)];
@@ -284,10 +366,12 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
 
     smoothedWax.setTargetValue(waxNorm);
     smoothedWobble.setTargetValue(wobbleNorm);
+    smoothedMold.setTargetValue(moldNorm);
     smoothedTugDelayMs.setTargetValue(tugStressTarget.load() * 36.0f);
-    smoothedOutputGain.setTargetValue(juce::Decibels::decibelsToGain(outDb));
+    smoothedInputGain.setTargetValue(juce::Decibels::decibelsToGain(inDb));
+    smoothedDryGain.setTargetValue(dryNorm);
+    smoothedWetGain.setTargetValue(wetDb <= -59.5f ? 0.0f : juce::Decibels::decibelsToGain(wetDb));
 
-    // Save dry signal for smooth Wax Meter blend
     const bool canBlendDry = (numSamples <= dryBuffer.getNumSamples());
     if (canBlendDry)
     {
@@ -295,7 +379,6 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
             dryBuffer.copyFrom(ch, 0, buffer, ch, 0, numSamples);
     }
 
-    // Pre-calculate per-sample rates
     const double twoPi = juce::MathConstants<double>::twoPi;
     const double wowInc = (twoPi * static_cast<double>(era.wowRateHz)) / currentSampleRate;
     const double flutterInc = (twoPi * 9.35) / currentSampleRate;
@@ -304,25 +387,24 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
     const float actAtt = 1.0f - std::exp(-1.0f / (0.015f * static_cast<float>(currentSampleRate)));
     const float actRel = 1.0f - std::exp(-1.0f / (0.650f * static_cast<float>(currentSampleRate)));
 
-    // Stage 1: Mono Collapse + Wow/Flutter/Tug-Drag Pitch Modulation + Surface Noise Injection
     for (int s = 0; s < numSamples; ++s)
     {
+        const float inGain = smoothedInputGain.getNextValue();
         const float wAmt = smoothedWax.getNextValue();
         const float wobAmt = smoothedWobble.getNextValue();
+        const float mldAmt = smoothedMold.getNextValue();
         const float tugMs = smoothedTugDelayMs.getNextValue();
 
-        // Update slow random belt-slip drift
         driftSeed ^= driftSeed << 13;
         driftSeed ^= driftSeed >> 17;
         driftSeed ^= driftSeed << 5;
         const float randStep = static_cast<float>(static_cast<int32_t>(driftSeed)) * (1.0f / 2147483648.0f);
         driftState = 0.9992f * driftState + 0.0008f * randStep;
 
-        // Eccentric cylinder wow + gear flutter + physical tug flywheel drag
         const float wowWave = static_cast<float>(std::sin(wowPhase) + 0.25 * std::sin(wowPhase * 2.0 + 0.7));
         const float flutWave = static_cast<float>(std::sin(flutterPhase) * 0.7 + std::sin(flutterPhase * 1.41) * 0.3);
 
-        const float wobbleScale = (0.08f + wobAmt * 2.35f) * (0.25f + 0.75f * wAmt);
+        const float wobbleScale = 0.08f + wobAmt * 2.35f;
         const float wowMs = era.baseWowDepthMs * wobbleScale * wowWave;
         const float flutterMs = era.baseFlutterDepthMs * wobbleScale * flutWave;
         const float driftMs = driftState * (4.5f * wobAmt);
@@ -338,87 +420,90 @@ void WaxCylinderAudioProcessor::processBlock(juce::AudioBuffer<float> &buffer, j
         if (flutterPhase >= twoPi)
             flutterPhase -= twoPi;
 
-        // Track input activity for gentle noise gating when "Continuous Spin Noise" is off
         float monoIn = 0.0f;
         for (int ch = 0; ch < totalNumOutputChannels; ++ch)
-            monoIn += buffer.getSample(ch, s);
+            monoIn += buffer.getSample(ch, s) * inGain;
         monoIn /= static_cast<float>(juce::jmax(1, totalNumOutputChannels));
 
         const float absIn = std::abs(monoIn);
         inputActivityEnv += (absIn > inputActivityEnv ? actAtt : actRel) * (absIn - inputActivityEnv);
         const float noiseGateMult = motorOn ? 1.0f : juce::jlimit(0.0f, 1.0f, inputActivityEnv * 45.0f);
 
-        // Authentic progressive mono folding as Wax Meter increases
-        const float monoMix = juce::jlimit(0.0f, 1.0f, wAmt * 1.15f);
-
         for (int ch = 0; ch < totalNumOutputChannels; ++ch)
         {
             const auto chIdx = static_cast<size_t>(ch);
-            float x = buffer.getSample(ch, s);
-            x = x * (1.0f - monoMix) + monoIn * monoMix;
+            float x = monoIn;
 
-            // Pitch wobble & tug drag
             if (chIdx < pitchDelays.size())
                 x = pitchDelays[chIdx].pushAndRead(x, delaySamples);
 
-            // Mechanical sapphire-stylus & soft-wax saturation + high-frequency groove wear
-            const float drive = 1.0f + (era.drive - 1.0f) * (0.35f + 0.95f * wAmt) + wearNorm * 1.1f;
-            const float bias = 0.14f * wAmt;
+            const float drive = 1.0f + (era.drive - 1.0f) * (0.20f + 1.35f * wAmt) + wearNorm * 0.45f;
+            const float bias = 0.22f * wAmt;
             x = std::tanh(x * drive + bias) - std::tanh(bias);
             if (chIdx < dcBlockers.size())
                 x = dcBlockers[chIdx].process(x);
 
-            // Subtle wax groove slew damping on loud transients
             if (chIdx < grooveSlewState.size())
             {
-                const float slewCoeff = juce::jlimit(0.12f, 1.0f, 1.0f - (wearNorm * wAmt * 0.55f));
+                const float slewCoeff = juce::jlimit(0.10f, 1.0f, 1.0f - (wAmt * 0.62f + wearNorm * 0.16f));
                 grooveSlewState[chIdx] += slewCoeff * (x - grooveSlewState[chIdx]);
                 x = grooveSlewState[chIdx];
             }
 
-            // Inject procedural wax hiss, crackle, pops, and mandrel seam rumble BEFORE the horn
-            if (chIdx < noiseGenerators.size() && wAmt > 0.005f)
+            WaxDSP::NoiseOutput noiseOut;
+            if (chIdx < noiseGenerators.size())
             {
-                const float artifact = noiseGenerators[chIdx].process(
-                    currentSampleRate, era, wAmt, wearNorm, wobAmt, static_cast<float>(wowPhase));
-                x += artifact * noiseGateMult;
+                noiseOut = noiseGenerators[chIdx].process(
+                    currentSampleRate, era, wAmt, wearNorm, mldAmt, wobAmt, static_cast<float>(wowPhase));
             }
+
+            if (mldAmt > 0.005f && chIdx < moldVeilLP.size())
+            {
+                const float grooveFuzz = noiseOut.moldGrit * (std::abs(x) * 0.52f) * mldAmt;
+                x = std::tanh((x + grooveFuzz) * (1.0f + mldAmt * 0.35f));
+
+                const float veilCoeff = juce::jlimit(0.22f, 0.92f, 0.88f - noiseOut.moldVeil * 0.55f);
+                moldVeilLP[chIdx] += veilCoeff * (x - moldVeilLP[chIdx]);
+                const float veilBlend = mldAmt * 0.42f;
+                x = x * (1.0f - veilBlend) + moldVeilLP[chIdx] * veilBlend;
+            }
+
+            x += noiseOut.audio * noiseGateMult;
 
             buffer.setSample(ch, s, x);
         }
     }
 
-    // Stage 2: Acoustic Brass Horn & Wax Bandwidth Filter Bank
     juce::dsp::AudioBlock<float> block(buffer);
     juce::dsp::ProcessContextReplacing<float> context(block);
 
     eraHPF.process(context);
+    waxChunkPeak.process(context);
     hornPeak1.process(context);
     hornPeak2.process(context);
     eraLPF1.process(context);
     eraLPF2.process(context);
 
-    // Stage 3: Wax Meter Wet/Dry Blend + Output Gain + Live Telemetry
-    const float wetMix = juce::jlimit(0.0f, 1.0f, std::pow(waxNorm, 0.72f));
-    const float dryMix = 1.0f - wetMix;
     float blockPeak = 0.0f;
 
     for (int s = 0; s < numSamples; ++s)
     {
-        const float outGain = smoothedOutputGain.getNextValue();
+        const float dryGain = smoothedDryGain.getNextValue();
+        const float wetGain = smoothedWetGain.getNextValue();
+
         for (int ch = 0; ch < totalNumOutputChannels; ++ch)
         {
-            float wet = buffer.getSample(ch, s) * 0.92f;
-            if (canBlendDry && ch < dryBuffer.getNumChannels())
-                wet = dryBuffer.getSample(ch, s) * dryMix + wet * wetMix;
+            const float wet = buffer.getSample(ch, s) * 0.92f * wetGain;
+            const float dry = (canBlendDry && ch < dryBuffer.getNumChannels())
+                                  ? (dryBuffer.getSample(ch, s) * dryGain)
+                                  : 0.0f;
 
-            const float out = std::tanh(wet * outGain);
+            const float out = std::tanh(dry + wet);
             buffer.setSample(ch, s, out);
             blockPeak = juce::jmax(blockPeak, std::abs(out));
         }
     }
 
-    // Update atomic telemetry for GUI animation (60 FPS)
     const float prevMeter = meterAudioLevel.load();
     meterAudioLevel.store(blockPeak > prevMeter ? blockPeak : prevMeter * 0.88f);
     mandrelPhaseOut.store(static_cast<float>(wowPhase));

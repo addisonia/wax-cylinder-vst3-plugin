@@ -1,9 +1,40 @@
 #pragma once
 
 #include "WaxDSP.h"
+#include "BinaryData.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <cmath>
 #include <functional>
+
+// =============================================================================
+// Shared Embedded Old Standard TT Font Helper
+// =============================================================================
+namespace WaxFont
+{
+    inline juce::Typeface::Ptr getTypeface()
+    {
+        static juce::Typeface::Ptr typeface = []() -> juce::Typeface::Ptr
+        {
+            if (BinaryData::namedResourceListSize > 0)
+            {
+                int dataSize = 0;
+                if (const auto *data = BinaryData::getNamedResource(BinaryData::namedResourceList[0], dataSize))
+                    if (dataSize > 0)
+                        return juce::Typeface::createSystemTypefaceFor(data, static_cast<size_t>(dataSize));
+            }
+            return nullptr;
+        }();
+        return typeface;
+    }
+
+    inline juce::Font make(float height)
+    {
+        if (auto tf = getTypeface())
+            return juce::Font(juce::FontOptions(tf).withHeight(height));
+
+        return juce::Font(juce::FontOptions(height).withName("Old Standard TT"));
+    }
+}
 
 // =============================================================================
 // 1. Clickable 3D Wax Cylinder Era Icon
@@ -50,7 +81,6 @@ public:
         const auto &era = WaxDSP::getEraProfiles()[static_cast<size_t>(eraIndex)];
         const auto bounds = getLocalBounds().toFloat().reduced(4.0f);
 
-        // Recessed velvet peg slot behind cylinder
         g.setColour(selected ? juce::Colour(0xff3a2415) : juce::Colour(0xff1c130e));
         g.fillRoundedRectangle(bounds, 8.0f);
 
@@ -58,7 +88,6 @@ public:
                              : (hovered ? juce::Colour(0xff8a6b3e) : juce::Colour(0xff3c2a1d)));
         g.drawRoundedRectangle(bounds, 8.0f, selected ? 2.2f : 1.2f);
 
-        // Lift cylinder slightly on hover or when mounted
         const float liftY = selected ? -4.0f : (hovered ? -3.0f : 0.0f);
 
         const float cylW = bounds.getWidth() * 0.56f;
@@ -66,11 +95,9 @@ public:
         const float cylX = bounds.getCentreX() - cylW * 0.5f;
         const float cylY = bounds.getY() + 14.0f + liftY;
 
-        // Cast shadow inside rack slot
         g.setColour(juce::Colours::black.withAlpha(0.45f));
         g.fillEllipse(cylX + 3.0f, cylY + cylH - 5.0f, cylW, 12.0f);
 
-        // 3D Shaded Wax Cylinder Body
         const juce::Colour baseCol(era.cylinderBodyHex);
         const juce::Colour hiCol(era.cylinderHighlightHex);
 
@@ -86,27 +113,24 @@ public:
         g.setGradientFill(bodyGrad);
         g.fillPath(cylPath);
 
-        // Fine horizontal wax grooves
         g.setColour(juce::Colours::black.withAlpha(0.18f));
         for (float gy = cylY + 12.0f; gy < cylY + cylH - 8.0f; gy += 3.5f)
             g.drawHorizontalLine(static_cast<int>(gy), cylX + 2.0f, cylX + cylW - 2.0f);
 
-        // Top wax rim & hollow plaster/cardboard inner core
         g.setColour(hiCol.brighter(0.15f));
         g.fillEllipse(cylX, cylY - 5.0f, cylW, 11.0f);
-        g.setColour(juce::Colour(0xffd8cbb4)); // plaster core
+        g.setColour(juce::Colour(0xffd8cbb4));
         g.fillEllipse(cylX + cylW * 0.22f, cylY - 3.0f, cylW * 0.56f, 7.0f);
-        g.setColour(juce::Colour(0xff1a120d)); // hollow center hole
+        g.setColour(juce::Colour(0xff1a120d));
         g.fillEllipse(cylX + cylW * 0.34f, cylY - 1.5f, cylW * 0.32f, 4.0f);
 
-        // Vintage paper label plaque below cylinder
         const auto labelRect = juce::Rectangle<float>(
             bounds.getX() + 6.0f, bounds.getBottom() - 28.0f, bounds.getWidth() - 12.0f, 22.0f);
         g.setColour(selected ? juce::Colour(0xffe8d6b3) : juce::Colour(0xff2b1e16));
         g.fillRoundedRectangle(labelRect, 4.0f);
 
         g.setColour(selected ? juce::Colour(0xff23140b) : juce::Colour(0xffd2be9c));
-        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+        g.setFont(WaxFont::make(12.0f));
         g.drawText(era.shortName, labelRect, juce::Justification::centred);
     }
 
@@ -117,7 +141,7 @@ private:
 };
 
 // =============================================================================
-// 2. Interactive Antique Brass "WAX METER" Gauge (0% - 100%)
+// 2. Interactive Antique Brass "WAX METER" Gauge (CLEAN -> CHUNKY)
 // =============================================================================
 class BrassWaxMeter : public juce::Component
 {
@@ -196,7 +220,6 @@ public:
     {
         const auto area = getLocalBounds().toFloat().reduced(4.0f);
 
-        // Outer antique brass casing
         juce::ColourGradient bezelGrad(
             juce::Colour(0xffe8c77b), area.getTopLeft(),
             juce::Colour(0xff705121), area.getBottomRight(), false);
@@ -205,7 +228,6 @@ public:
 
         const auto face = area.reduced(6.0f);
 
-        // Aged parchment meter dial face
         juce::ColourGradient parchment(
             juce::Colour(0xfff4e6c4), face.getCentreX(), face.getY(),
             juce::Colour(0xffd4bc8c), face.getCentreX(), face.getBottom(), false);
@@ -215,20 +237,17 @@ public:
         g.setColour(juce::Colour(0xff4e3619));
         g.drawRoundedRectangle(face, 10.0f, 1.5f);
 
-        // Gauge geometry
         const float cx = face.getCentreX();
         const float cy = face.getBottom() - 26.0f;
         const float radius = juce::jmin(face.getWidth() * 0.43f, face.getHeight() * 0.66f);
         const float startAngle = -juce::MathConstants<float>::pi * 0.36f;
         const float endAngle = juce::MathConstants<float>::pi * 0.36f;
 
-        // Track arc
         juce::Path trackArc;
         trackArc.addCentredArc(cx, cy, radius, radius, 0.0f, startAngle, endAngle, true);
         g.setColour(juce::Colour(0xff8c7349).withAlpha(0.45f));
         g.strokePath(trackArc, juce::PathStrokeType(7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        // Active molten wax fill arc
         const float norm = waxPercent / 100.0f;
         const float activeAngle = startAngle + norm * (endAngle - startAngle);
         juce::Path fillArc;
@@ -236,7 +255,6 @@ public:
         g.setColour(juce::Colour(0xffb84a18).interpolatedWith(juce::Colour(0xffd97b1e), 1.0f - norm));
         g.strokePath(fillArc, juce::PathStrokeType(7.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        // Tick marks
         for (int i = 0; i <= 10; ++i)
         {
             const float frac = static_cast<float>(i) / 10.0f;
@@ -252,17 +270,19 @@ public:
                        (i % 2 == 0) ? 1.8f : 1.0f);
         }
 
-        // Title & vintage readout
         g.setColour(juce::Colour(0xff382411));
-        g.setFont(juce::FontOptions(12.5f, juce::Font::bold));
-        g.drawText("WAX METER", face.withTrimmedTop(8.0f).withHeight(18.0f), juce::Justification::centred);
+        g.setFont(WaxFont::make(14.5f));
+        g.drawText("WAX METER", face.withTrimmedTop(7.0f).withHeight(19.0f), juce::Justification::centred);
 
-        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-        g.setColour(juce::Colour(0xff6c4e29));
-        g.drawText("CLEAN", face.getX() + 10.0f, face.getBottom() - 48.0f, 44.0f, 14.0f, juce::Justification::centredLeft);
-        g.drawText("RUINED", face.getRight() - 56.0f, face.getBottom() - 48.0f, 46.0f, 14.0f, juce::Justification::centredRight);
+        g.setFont(WaxFont::make(11.0f));
+        g.setColour(juce::Colour(0xff5c401e));
+        g.drawText("CLEAN",
+                   juce::Rectangle<float>(face.getX() + 10.0f, face.getBottom() - 48.0f, 52.0f, 15.0f),
+                   juce::Justification::centredLeft);
+        g.drawText("CHUNKY",
+                   juce::Rectangle<float>(face.getRight() - 66.0f, face.getBottom() - 48.0f, 56.0f, 15.0f),
+                   juce::Justification::centredRight);
 
-        // Live trembling needle (subtle mechanical flutter with audio level)
         const float jitter = (liveLevel * 0.055f) * std::sin(static_cast<float>(juce::Time::getMillisecondCounterHiRes() * 0.045));
         const float needleAngle = juce::jlimit(startAngle - 0.04f, endAngle + 0.04f, activeAngle + jitter);
         const float nx = cx + std::sin(needleAngle) * (radius + 2.0f);
@@ -274,29 +294,30 @@ public:
         g.setColour(juce::Colour(0xff261b14));
         g.drawLine(cx, cy, nx, ny, 2.4f);
 
-        // Brass pivot cap
         g.setColour(juce::Colour(0xffc99a45));
         g.fillEllipse(cx - 8.0f, cy - 8.0f, 16.0f, 16.0f);
         g.setColour(juce::Colour(0xff4a3214));
         g.drawEllipse(cx - 8.0f, cy - 8.0f, 16.0f, 16.0f, 1.5f);
 
-        // Numeric percentage + drag hint
         g.setColour(juce::Colour(0xff2e1c0d));
-        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
+        g.setFont(WaxFont::make(15.5f));
         g.drawText(juce::String(static_cast<int>(std::round(waxPercent))) + "%",
-                   face.withTrimmedTop(face.getHeight() - 22.0f).withHeight(18.0f),
+                   face.withTrimmedTop(face.getHeight() - 22.0f).withHeight(19.0f),
                    juce::Justification::centred);
     }
 
 private:
-    float waxPercent = 68.0f;
+    float waxPercent = 74.0f;
     float liveLevel = 0.0f;
     float dragStartY = 0.0f;
-    float dragStartValue = 68.0f;
+    float dragStartValue = 74.0f;
 };
 
 // =============================================================================
-// 3. Interactive Edison Wax Cylinder Phonograph (Tug Down to Increase Wobble!)
+// 3. Interactive Edison Wax Cylinder Phonograph
+//    - Tug Down -> Increases Wobble + Momentary Flywheel Drag
+//    - Double-Click -> Resets Current Era Parameters to Realistic Defaults
+//    - Subtle Visual Feedback for ERA, WAX, HORN, WEAR, MOLD & WOBBLE
 // =============================================================================
 class PhonographPlayerComponent : public juce::Component
 {
@@ -317,6 +338,12 @@ public:
         repaint();
     }
     void setWaxPercent(float pct) { waxPercent = juce::jlimit(0.0f, 100.0f, pct); }
+    void setHornPercent(float pct) { hornPercent = juce::jlimit(0.0f, 100.0f, pct); }
+    void setWearPercent(float pct) { wearPercent = juce::jlimit(0.0f, 100.0f, pct); }
+    void setMoldPercent(float pct) { moldPercent = juce::jlimit(0.0f, 100.0f, pct); }
+
+    bool isDraggingWobble() const noexcept { return dragging; }
+
     void setTelemetry(float level01, float mandrelPhaseRad)
     {
         liveLevel = level01;
@@ -328,6 +355,7 @@ public:
     std::function<void(float)> onWobbleChanged;
     std::function<void()> onWobbleGestureEnd;
     std::function<void(float)> onTugStressChanged;
+    std::function<void()> onResetCurrentEra;
 
     void mouseEnter(const juce::MouseEvent &) override
     {
@@ -354,12 +382,10 @@ public:
 
     void mouseDrag(const juce::MouseEvent &e) override
     {
-        // Dragging DOWNWARD pulls the phonograph down and increases Wobble!
         const float deltaY = e.position.y - dragStartY;
         const float nextWobble = juce::jlimit(0.0f, 100.0f, dragStartWobble + deltaY * 0.78f);
         wobblePercent = nextWobble;
 
-        // Extra elastic downward pull & flywheel pitch drag while actively tugging down
         extraTugOffsetPx = juce::jlimit(-6.0f, 16.0f, deltaY * 0.16f);
         const float stress = juce::jlimit(0.0f, 1.0f, deltaY / 85.0f);
 
@@ -386,13 +412,12 @@ public:
 
     void mouseDoubleClick(const juce::MouseEvent &) override
     {
-        if (onWobbleGestureBegin)
-            onWobbleGestureBegin();
-        wobblePercent = 22.0f;
-        if (onWobbleChanged)
-            onWobbleChanged(wobblePercent);
-        if (onWobbleGestureEnd)
-            onWobbleGestureEnd();
+        dragging = false;
+        extraTugOffsetPx = 0.0f;
+
+        if (onResetCurrentEra)
+            onResetCurrentEra();
+
         repaint();
     }
 
@@ -401,7 +426,12 @@ public:
         const auto area = getLocalBounds().toFloat().reduced(6.0f);
         const auto &era = WaxDSP::getEraProfiles()[static_cast<size_t>(eraIndex)];
 
-        // Recessed showcase chamber background
+        const float waxNorm = waxPercent / 100.0f;
+        const float hornNorm = hornPercent / 100.0f;
+        const float wearNorm = wearPercent / 100.0f;
+        const float moldNorm = moldPercent / 100.0f;
+        const float wobbleNorm = wobblePercent / 100.0f;
+
         juce::ColourGradient chamberGrad(
             juce::Colour(0xff231710), area.getCentreX(), area.getY(),
             juce::Colour(0xff120b07), area.getCentreX(), area.getBottom(), false);
@@ -411,18 +441,14 @@ public:
         g.setColour(juce::Colour(0xff5c4328));
         g.drawRoundedRectangle(area, 12.0f, 1.5f);
 
-        // Suspension anchor plate at the bottom of the chamber
         const float floorY = area.getBottom() - 16.0f;
         g.setColour(juce::Colour(0xff2d2016));
         g.fillRoundedRectangle(area.getX() + 48.0f, floorY, area.getWidth() - 96.0f, 8.0f, 3.0f);
 
-        // Calculate physical vertical tug offset + wobble tilt
-        const float wobbleNorm = wobblePercent / 100.0f;
         const float tugDroopPx = wobbleNorm * 22.0f + extraTugOffsetPx;
         const float liveShakeY = std::sin(mandrelPhase) * (wobbleNorm * 2.8f);
         const float liveTilt = std::sin(mandrelPhase * 0.5f) * (wobbleNorm * 0.032f) + (extraTugOffsetPx * 0.002f);
 
-        // Draw brass suspension springs connecting the base to the bottom anchor plate
         const float baseRestY = area.getBottom() - 62.0f;
         const float baseCurrentY = baseRestY + tugDroopPx + liveShakeY;
         auto drawSpring = [&](float sx)
@@ -445,57 +471,89 @@ public:
         drawSpring(area.getCentreX() - 95.0f);
         drawSpring(area.getCentreX() + 95.0f);
 
-        // Apply tug translation + wobble tilt around phonograph center
         g.saveState();
         const float pivotX = area.getCentreX();
         const float pivotY = baseCurrentY;
         g.addTransform(juce::AffineTransform::rotation(liveTilt, pivotX, pivotY));
 
         // -----------------------------------------------------------------
-        // A. Brass Morning-Glory Acoustic Horn (behind carriage, flaring right)
+        // A. Reactive Brass Morning-Glory Acoustic Horn (Scales & Gleams with HORN)
         // -----------------------------------------------------------------
+        const float hornScale = 0.68f + 0.44f * hornNorm;
         const float hornMountX = pivotX - 24.0f;
         const float hornMountY = baseCurrentY - 64.0f;
-        const float bellX = pivotX + 128.0f;
-        const float bellY = baseCurrentY - 122.0f;
-        const float bellPulse = 1.0f + liveLevel * 0.055f;
-        const float bellRx = 26.0f * bellPulse;
-        const float bellRy = 54.0f * bellPulse;
+        const float bellX = pivotX + 100.0f + 38.0f * hornNorm;
+        const float bellY = baseCurrentY - (104.0f + 22.0f * hornNorm);
+        const float bellPulse = 1.0f + liveLevel * (0.025f + 0.055f * hornNorm);
+        const float bellRx = (22.0f * hornScale) * bellPulse;
+        const float bellRy = (48.0f * hornScale) * bellPulse;
 
-        // Brass support crane arm
         g.setColour(juce::Colour(0xff3a2f26));
         g.drawLine(pivotX - 102.0f, baseCurrentY - 16.0f, pivotX - 102.0f, hornMountY - 46.0f, 4.5f);
         g.drawLine(pivotX - 102.0f, hornMountY - 46.0f, pivotX + 36.0f, hornMountY - 58.0f, 3.5f);
         g.setColour(juce::Colour(0xffc99a45));
         g.drawLine(pivotX + 36.0f, hornMountY - 58.0f, pivotX + 36.0f, hornMountY - 26.0f, 2.0f);
 
-        // Flared brass horn body
+        if (hornNorm > 0.12f)
+        {
+            const float waveStrength = hornNorm * (0.14f + 0.65f * liveLevel);
+            const float wavePhase = std::fmod(mandrelPhase / juce::MathConstants<float>::twoPi, 1.0f);
+            for (int w = 0; w < 3; ++w)
+            {
+                const float prog = std::fmod(wavePhase + static_cast<float>(w) * 0.333f, 1.0f);
+                const float r = bellRy * 0.65f + prog * (18.0f + 22.0f * hornNorm);
+                const float alpha = (1.0f - prog) * waveStrength * 0.42f;
+
+                juce::Path arc;
+                arc.addCentredArc(bellX + 6.0f, bellY, r * 0.55f, r, 0.0f,
+                                  -juce::MathConstants<float>::pi * 0.26f,
+                                  juce::MathConstants<float>::pi * 0.26f, true);
+                g.setColour(juce::Colour(0xfff6d57a).withAlpha(alpha));
+                g.strokePath(arc, juce::PathStrokeType(1.5f));
+            }
+        }
+
         juce::Path hornBody;
         hornBody.startNewSubPath(hornMountX, hornMountY - 7.0f);
-        hornBody.quadraticTo(pivotX + 46.0f, hornMountY - 26.0f, bellX, bellY - bellRy);
+        hornBody.quadraticTo(pivotX + 42.0f + 10.0f * hornNorm, hornMountY - (20.0f + 10.0f * hornNorm),
+                             bellX, bellY - bellRy);
         hornBody.lineTo(bellX, bellY + bellRy);
-        hornBody.quadraticTo(pivotX + 54.0f, hornMountY + 12.0f, hornMountX, hornMountY + 7.0f);
+        hornBody.quadraticTo(pivotX + 50.0f + 8.0f * hornNorm, hornMountY + (8.0f + 6.0f * hornNorm),
+                             hornMountX, hornMountY + 7.0f);
         hornBody.closeSubPath();
 
+        const auto hornHi = juce::Colour(0xff9b7d4e).interpolatedWith(juce::Colour(0xffffe494), hornNorm);
+        const auto hornMid = juce::Colour(0xff6e5430).interpolatedWith(juce::Colour(0xffdca843), hornNorm);
+        const auto hornLow = juce::Colour(0xff3c2b17).interpolatedWith(juce::Colour(0xff8a5d1c), hornNorm);
+
         juce::ColourGradient hornGrad(
-            juce::Colour(0xfff2d27d), pivotX + 40.0f, bellY - bellRy,
-            juce::Colour(0xff785119), pivotX + 60.0f, bellY + bellRy, false);
-        hornGrad.addColour(0.35, juce::Colour(0xffd4a348));
-        hornGrad.addColour(0.68, juce::Colour(0xff9b6f26));
+            hornHi, pivotX + 40.0f, bellY - bellRy,
+            hornLow, pivotX + 60.0f, bellY + bellRy, false);
+        hornGrad.addColour(0.35, hornMid);
+        hornGrad.addColour(0.72, hornLow.brighter(0.18f));
         g.setGradientFill(hornGrad);
         g.fillPath(hornBody);
+
+        if (hornNorm > 0.15f)
+        {
+            juce::Path sheen;
+            sheen.startNewSubPath(hornMountX + 8.0f, hornMountY - 2.0f);
+            sheen.quadraticTo(pivotX + 44.0f, hornMountY - 12.0f, bellX - 4.0f, bellY - bellRy * 0.35f);
+            g.setColour(juce::Colour(0xfffff3c4).withAlpha(0.10f + 0.30f * hornNorm));
+            g.strokePath(sheen, juce::PathStrokeType(2.0f));
+        }
+
         g.setColour(juce::Colour(0xff4d3210));
         g.strokePath(hornBody, juce::PathStrokeType(1.6f));
 
-        // Horn bell opening (dark bronze interior)
         juce::ColourGradient bellInner(
-            juce::Colour(0xff1c1108), bellX - 4.0f, bellY,
-            juce::Colour(0xff78501c), bellX + bellRx, bellY, true);
+            juce::Colour(0xff1a1007), bellX - 4.0f, bellY,
+            hornMid.darker(0.25f), bellX + bellRx, bellY, true);
         g.setGradientFill(bellInner);
         g.fillEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f);
 
-        g.setColour(juce::Colour(0xffe8c26b));
-        g.drawEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f, 3.0f);
+        g.setColour(hornHi);
+        g.drawEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f, 2.2f + 1.2f * hornNorm);
 
         // -----------------------------------------------------------------
         // B. Mahogany Wooden Base & Cast-Iron Phonograph Deck
@@ -507,27 +565,23 @@ public:
         g.setGradientFill(woodGrad);
         g.fillRoundedRectangle(woodBase, 6.0f);
 
-        // Molded wooden lip & brass nameplate
         g.setColour(juce::Colour(0xff8a4a2a));
         g.fillRoundedRectangle(woodBase.expanded(6.0f, 0.0f).withHeight(8.0f), 3.0f);
         g.setColour(juce::Colour(0xff261007));
         g.drawRoundedRectangle(woodBase, 6.0f, 1.8f);
 
-        // Brass Edison-style front badge
-        const auto plaque = juce::Rectangle<float>(pivotX - 54.0f, baseCurrentY + 2.0f, 108.0f, 18.0f);
+        const auto plaque = juce::Rectangle<float>(pivotX - 58.0f, baseCurrentY + 2.0f, 116.0f, 18.0f);
         g.setColour(juce::Colour(0xffc99c47));
         g.fillRoundedRectangle(plaque, 3.0f);
         g.setColour(juce::Colour(0xff2a190a));
-        g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
+        g.setFont(WaxFont::make(11.5f));
         g.drawText(era.yearLabel + juce::String(" PHONOGRAPH"), plaque, juce::Justification::centred);
 
-        // Cast-iron top bedplate
         g.setColour(juce::Colour(0xff1a1a1d));
         g.fillRoundedRectangle(pivotX - 118.0f, baseCurrentY - 22.0f, 236.0f, 12.0f, 3.0f);
         g.setColour(juce::Colour(0xffbfa054));
         g.drawHorizontalLine(static_cast<int>(baseCurrentY - 17.0f), pivotX - 110.0f, pivotX + 110.0f);
 
-        // Side wind-up brass crank
         const float crankX = pivotX + 134.0f;
         const float crankY = baseCurrentY + 8.0f;
         g.setColour(juce::Colour(0xffc99a45));
@@ -537,60 +591,121 @@ public:
         g.fillRoundedRectangle(crankX + 12.0f, crankY - 28.0f, 18.0f, 8.0f, 3.0f);
 
         // -----------------------------------------------------------------
-        // C. Tapered Brass Mandrel + Spinning Era-Colored Wax Cylinder
+        // C. Tapered Brass Mandrel + Spinning Reactive Wax Cylinder
+        //    (Subtle WAX thickness/grooves, subtle WEAR patina/micro-scuffs, soft MOLD haze)
         // -----------------------------------------------------------------
         const float mandrelLeftX = pivotX - 92.0f;
         const float mandrelY = baseCurrentY - 64.0f;
         const float cylW = 112.0f;
-        const float cylH = 46.0f;
+        const float cylH = 43.0f + 7.0f * waxNorm;
         const float cylJitterY = std::sin(mandrelPhase) * (wobbleNorm * 2.2f);
 
-        // Left cast-iron drive gear housing + pulley wheel
         g.setColour(juce::Colour(0xff27272c));
         g.fillRoundedRectangle(mandrelLeftX - 24.0f, baseCurrentY - 76.0f, 22.0f, 56.0f, 4.0f);
         g.setColour(juce::Colour(0xffc99a45));
         g.drawEllipse(mandrelLeftX - 20.0f, mandrelY - 14.0f, 14.0f, 28.0f, 2.0f);
 
-        // Right end-gate bracket
         g.setColour(juce::Colour(0xff27272c));
         g.fillRoundedRectangle(mandrelLeftX + cylW + 10.0f, baseCurrentY - 64.0f, 12.0f, 44.0f, 3.0f);
 
-        // Brass mandrel shaft
         g.setColour(juce::Colour(0xffd1a44f));
         g.fillRect(mandrelLeftX - 4.0f, mandrelY - 4.0f + cylJitterY, cylW + 18.0f, 8.0f);
 
-        // Mounted Wax Cylinder (colored to active era!)
         const float cylX = mandrelLeftX + 2.0f;
         const float cylY = mandrelY - cylH * 0.5f + cylJitterY;
-        const juce::Colour bodyCol(era.cylinderBodyHex);
-        const juce::Colour hiCol(era.cylinderHighlightHex);
 
-        // Moving specular sheen synced to real mandrel rotation
-        const float spinOffset = 0.28f + 0.10f * std::sin(mandrelPhase);
+        const juce::Colour eraBody(era.cylinderBodyHex);
+        const juce::Colour eraHi(era.cylinderHighlightHex);
+        const juce::Colour bodyCol = eraBody.interpolatedWith(juce::Colour(0xff865828), waxNorm * 0.18f)
+                                         .interpolatedWith(juce::Colour(0xff5c554d), wearNorm * 0.20f);
+        const juce::Colour hiCol = eraHi.interpolatedWith(juce::Colour(0xffd8a862), waxNorm * 0.16f)
+                                       .interpolatedWith(bodyCol.brighter(0.14f), wearNorm * 0.50f);
+
+        const float phaseNorm = std::fmod(mandrelPhase / juce::MathConstants<float>::twoPi, 1.0f);
+        const float spinOffset = 0.28f + 0.08f * std::sin(mandrelPhase);
+
         juce::ColourGradient cylGrad(
             bodyCol.darker(0.55f), cylX, cylY,
             bodyCol.darker(0.60f), cylX, cylY + cylH, false);
-        cylGrad.addColour(spinOffset, hiCol.brighter(0.12f));
+        cylGrad.addColour(spinOffset, hiCol.brighter(0.12f * (1.0f - wearNorm * 0.65f)));
         cylGrad.addColour(0.58, bodyCol);
         cylGrad.addColour(0.85, bodyCol.darker(0.25f));
 
+        juce::Path cylPath;
+        cylPath.addRoundedRectangle(cylX, cylY, cylW, cylH, 6.0f);
         g.setGradientFill(cylGrad);
-        g.fillRoundedRectangle(cylX, cylY, cylW, cylH, 6.0f);
+        g.fillPath(cylPath);
 
-        // Animated rotating helical grooves across the spinning cylinder
         g.saveState();
-        g.reduceClipRegion(juce::Rectangle<int>(
-            static_cast<int>(cylX), static_cast<int>(cylY),
-            static_cast<int>(cylW), static_cast<int>(cylH)));
+        g.reduceClipRegion(cylPath);
 
-        const float phaseShift = (mandrelPhase / juce::MathConstants<float>::twoPi) * 6.0f;
-        g.setColour(juce::Colours::black.withAlpha(0.22f));
-        for (float gx = cylX - 6.0f + phaseShift; gx < cylX + cylW + 6.0f; gx += 6.0f)
-            g.drawLine(gx, cylY, gx + 2.0f, cylY + cylH, 1.0f);
+        // 1. Rotating helical grooves (subtly deeper/richer as WAX rises)
+        const float grooveStep = 5.8f - waxNorm * 1.1f;
+        const float grooveThick = 0.75f + waxNorm * 0.95f;
+        const float phaseShift = phaseNorm * grooveStep;
+        g.setColour(juce::Colours::black.withAlpha(0.14f + 0.15f * waxNorm));
+        for (float gx = cylX - grooveStep + phaseShift; gx < cylX + cylW + grooveStep; gx += grooveStep)
+            g.drawLine(gx, cylY, gx + 1.8f, cylY + cylH, grooveThick);
 
-        // Subtle wax seam glint that rolls vertically as the cylinder turns
-        const float seamY = cylY + std::fmod(mandrelPhase / juce::MathConstants<float>::twoPi, 1.0f) * cylH;
-        g.setColour(hiCol.withAlpha(0.28f));
+        // Subtle warm waxy sheen band when WAX is cranked toward CHUNKY
+        if (waxNorm > 0.20f)
+        {
+            const float bandY = cylY + cylH * (0.22f + 0.08f * std::sin(mandrelPhase));
+            juce::ColourGradient waxSheen(
+                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY - 7.0f,
+                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY + 7.0f, false);
+            waxSheen.addColour(0.5, hiCol.brighter(0.25f).withAlpha(0.14f * waxNorm));
+            g.setGradientFill(waxSheen);
+            g.fillRect(cylX, bandY - 7.0f, cylW, 14.0f);
+        }
+
+        // 2. Subtle WEAR: soft matte played-groove haze + hair-thin micro-scuffs (no thick slashes)
+        if (wearNorm > 0.04f)
+        {
+            juce::ColourGradient matteBand(
+                juce::Colour(0xffd4cab8).withAlpha(0.0f), cylX, cylY,
+                juce::Colour(0xffd4cab8).withAlpha(0.0f), cylX + cylW, cylY, false);
+            matteBand.addColour(0.30, juce::Colour(0xffd4cab8).withAlpha(0.11f * wearNorm));
+            matteBand.addColour(0.65, juce::Colour(0xffd4cab8).withAlpha(0.08f * wearNorm));
+            g.setGradientFill(matteBand);
+            g.fillRect(cylX, cylY, cylW, cylH);
+
+            static constexpr float scuffX[5] = {0.14f, 0.34f, 0.52f, 0.70f, 0.83f};
+            static constexpr float scuffY[5] = {0.18f, 0.58f, 0.34f, 0.76f, 0.44f};
+            static constexpr float scuffW[5] = {9.0f, 13.0f, 8.0f, 11.0f, 9.0f};
+
+            for (int i = 0; i < 5; ++i)
+            {
+                const float sx = cylX + scuffX[i] * cylW;
+                const float sy = cylY + std::fmod(scuffY[i] + phaseNorm, 1.0f) * cylH;
+                g.setColour(juce::Colour(0xffe8e0d2).withAlpha(0.06f + 0.20f * wearNorm));
+                g.drawLine(sx, sy, sx + scuffW[i], sy + 1.2f, 0.65f);
+            }
+        }
+
+        // 3. Subtle MOLD: soft feathered radial chalky-sage bloom (no hard circles or dots)
+        if (moldNorm > 0.03f)
+        {
+            static constexpr float bloomX[5] = {0.18f, 0.42f, 0.66f, 0.28f, 0.78f};
+            static constexpr float bloomY[5] = {0.22f, 0.65f, 0.36f, 0.82f, 0.54f};
+            static constexpr float bloomR[5] = {16.0f, 20.0f, 15.0f, 18.0f, 16.0f};
+
+            for (int i = 0; i < 5; ++i)
+            {
+                const float mx = cylX + bloomX[i] * cylW;
+                const float my = cylY + std::fmod(bloomY[i] + phaseNorm, 1.0f) * cylH;
+                const float r = bloomR[i] * (0.55f + 0.55f * moldNorm);
+
+                juce::ColourGradient haze(
+                    juce::Colour(0xffcdd9be).withAlpha(0.04f + 0.24f * moldNorm), mx, my,
+                    juce::Colour(0xffcdd9be).withAlpha(0.0f), mx + r, my, true);
+                g.setGradientFill(haze);
+                g.fillEllipse(mx - r, my - r * 0.68f, r * 2.0f, r * 1.36f);
+            }
+        }
+
+        const float seamY = cylY + phaseNorm * cylH;
+        g.setColour(hiCol.withAlpha(0.16f));
         g.drawHorizontalLine(static_cast<int>(seamY), cylX + 4.0f, cylX + cylW - 4.0f);
         g.restoreState();
 
@@ -601,49 +716,49 @@ public:
         g.fillEllipse(cylX + cylW - 3.0f, cylY + 10.0f, 6.0f, cylH - 20.0f);
 
         // -----------------------------------------------------------------
-        // D. Reproducer Carriage & Sapphire Stylus Riding the Wax
+        // D. Reproducer Carriage & Clean Sapphire Stylus
         // -----------------------------------------------------------------
         const float repX = cylX + cylW * 0.48f;
         const float repY = cylY - 8.0f;
 
-        // Brass guide rail across front
         g.setColour(juce::Colour(0xffbfa054));
         g.fillRect(mandrelLeftX - 4.0f, baseCurrentY - 34.0f, cylW + 22.0f, 4.0f);
 
-        // Reproducer diaphragm disc
         g.setColour(juce::Colour(0xffd8aa50));
         g.fillEllipse(repX - 14.0f, repY - 12.0f, 28.0f, 24.0f);
         g.setColour(juce::Colour(0xff4d3412));
         g.drawEllipse(repX - 14.0f, repY - 12.0f, 28.0f, 24.0f, 2.0f);
 
-        // Stylus bar touching cylinder surface
         g.setColour(juce::Colour(0xffebe2cf));
-        g.drawLine(repX, repY + 6.0f, repX, cylY + 3.0f, 2.2f);
+        g.drawLine(repX, repY + 6.0f, repX, cylY + 3.0f, 2.0f);
 
         g.restoreState();
 
         // -----------------------------------------------------------------
-        // E. Interactive Tug Hint & Wobble Tension Indicator
+        // E. Interactive Tug & Era Default Reset Hint
         // -----------------------------------------------------------------
-        g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        g.setFont(WaxFont::make(12.0f));
         g.setColour(dragging ? juce::Colour(0xfff4cf78)
-                             : (hovered ? juce::Colour(0xffd6b576) : juce::Colour(0xff8a7252)));
+                             : (hovered ? juce::Colour(0xffd6b576) : juce::Colour(0xff947b59)));
         const juce::String hint = dragging
                                       ? ("TUGGING WOBBLE: " + juce::String(static_cast<int>(std::round(wobblePercent))) + "%  (RELEASE TO SPRING BACK)")
-                                      : "TUG PHONOGRAPH DOWN TO INCREASE WOBBLE  (DOUBLE-CLICK TO RESET)";
-        g.drawText(hint, area.withTrimmedTop(8.0f).withHeight(16.0f), juce::Justification::centred);
+                                      : "TUG PHONOGRAPH DOWN FOR WOBBLE  |  DOUBLE-CLICK TO RESET ERA DEFAULTS";
+        g.drawText(hint, area.withTrimmedTop(7.0f).withHeight(17.0f), juce::Justification::centred);
     }
 
 private:
-    int eraIndex = 1;
-    float wobblePercent = 22.0f;
-    float waxPercent = 68.0f;
+    int eraIndex = 0;
+    float wobblePercent = 30.0f;
+    float waxPercent = 74.0f;
+    float hornPercent = 70.0f;
+    float wearPercent = 52.0f;
+    float moldPercent = 22.0f;
     float liveLevel = 0.0f;
     float mandrelPhase = 0.0f;
 
     bool hovered = false;
     bool dragging = false;
     float dragStartY = 0.0f;
-    float dragStartWobble = 22.0f;
+    float dragStartWobble = 30.0f;
     float extraTugOffsetPx = 0.0f;
 };

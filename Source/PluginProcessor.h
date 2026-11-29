@@ -38,12 +38,15 @@ public:
     void getStateInformation(juce::MemoryBlock &destData) override;
     void setStateInformation(const void *data, int sizeInBytes) override;
 
+    // Reset tone/mechanical knobs to realistic defaults for the CURRENT era (keeps era & IN/DRY/WET)
+    void resetCurrentEraParameters();
+
     // Interactive GUI <-> DSP real-time telemetry
     void setTugStress(float stress01) noexcept { tugStressTarget.store(juce::jlimit(0.0f, 1.0f, stress01)); }
     float getMeterLevel() const noexcept { return meterAudioLevel.load(); }
     float getMandrelPhase() const noexcept { return mandrelPhaseOut.load(); }
 
-    // Standalone Audio Test Player (inactive inside VST3)
+    // Standalone Audio Test Player + Timeline Scrubbing (inactive inside VST3)
     bool isStandalone() const noexcept { return wrapperType == wrapperType_Standalone; }
     bool loadTestAudioFile(const juce::File &file);
     bool tryAutoLoadLastTestAudio();
@@ -51,6 +54,9 @@ public:
     bool isTestAudioPlaying() const noexcept { return testAudioPlaying.load(); }
     bool hasTestAudioLoaded() const noexcept { return testAudioLoaded.load(); }
     juce::String getLoadedTestAudioName() const;
+    void seekTestAudioNormalized(double normalizedPos) noexcept;
+    double getTestAudioPositionNormalized() const noexcept { return testAudioPosNorm.load(); }
+    double getTestAudioDurationSeconds() const noexcept { return testAudioDurationSec.load(); }
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -65,47 +71,44 @@ private:
 
     double currentSampleRate = 44100.0;
 
-    // Wow / Flutter / Tug-Drag Delay Lines
     std::vector<WaxDSP::FractionalDelayLine> pitchDelays;
     double wowPhase = 0.0;
     double flutterPhase = 0.0;
     float driftState = 0.0f;
     uint32_t driftSeed = 0x91827364u;
 
-    // Mechanical Saturation & Wear States
     std::vector<WaxDSP::DCBlocker> dcBlockers;
     std::vector<float> grooveSlewState;
+    std::vector<float> moldVeilLP;
     std::vector<WaxDSP::WaxNoiseGenerator> noiseGenerators;
     float inputActivityEnv = 0.0f;
 
-    // Dry copy buffer for smooth Wax Meter dry/wet morph
     juce::AudioBuffer<float> dryBuffer;
 
-    // Acoustic Horn & Bandwidth Filter Bank
     FilterDuplicator eraHPF;
     FilterDuplicator eraLPF1;
     FilterDuplicator eraLPF2;
     FilterDuplicator hornPeak1;
     FilterDuplicator hornPeak2;
+    FilterDuplicator waxChunkPeak;
 
-    // Cached filter parameters
     int lastEraIdx = -1;
     float lastWaxNorm = -1.0f;
     float lastHornNorm = -1.0f;
     float lastWearNorm = -1.0f;
 
-    // Parameter Smoothers
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWax;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWobble;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMold;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedTugDelayMs;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedOutputGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedInputGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDryGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWetGain;
 
-    // Live UI telemetry atomics
     std::atomic<float> tugStressTarget{0.0f};
     std::atomic<float> meterAudioLevel{0.0f};
     std::atomic<float> mandrelPhaseOut{0.0f};
 
-    // Standalone Audio Test Player state
     mutable juce::SpinLock testAudioLock;
     juce::AudioBuffer<float> testAudioBuffer;
     double testAudioSampleRate = 44100.0;
@@ -113,6 +116,9 @@ private:
     juce::String loadedTestAudioName;
     std::atomic<bool> testAudioLoaded{false};
     std::atomic<bool> testAudioPlaying{false};
+    std::atomic<double> testAudioPosNorm{0.0};
+    std::atomic<double> testAudioDurationSec{0.0};
+    std::atomic<double> pendingSeekNormalized{-1.0};
     bool hasAttemptedAutoLoad = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WaxCylinderAudioProcessor)
