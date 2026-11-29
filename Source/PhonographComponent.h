@@ -742,7 +742,7 @@ public:
                              : (hovered ? juce::Colour(0xffd6b576) : juce::Colour(0xff947b59)));
         const juce::String hint = dragging
                                       ? ("TUGGING WOBBLE: " + juce::String(static_cast<int>(std::round(wobblePercent))) + "%  (RELEASE TO SPRING BACK)")
-                                      : "TUG PHONOGRAPH DOWN FOR WOBBLE  |  DOUBLE-CLICK TO RESET ERA DEFAULTS";
+                                      : "DOUBLE-CLICK TO RESET ERA DEFAULTS";
         g.drawText(hint, area.withTrimmedTop(7.0f).withHeight(17.0f), juce::Justification::centred);
     }
 
