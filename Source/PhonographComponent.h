@@ -196,7 +196,7 @@ public:
     {
         if (onGestureBegin)
             onGestureBegin();
-        waxPercent = 68.0f;
+        waxPercent = 72.0f;
         if (onValueChanged)
             onValueChanged(waxPercent);
         if (onGestureEnd)
@@ -307,17 +307,17 @@ public:
     }
 
 private:
-    float waxPercent = 74.0f;
+    float waxPercent = 72.0f;
     float liveLevel = 0.0f;
     float dragStartY = 0.0f;
-    float dragStartValue = 74.0f;
+    float dragStartValue = 72.0f;
 };
 
 // =============================================================================
 // 3. Interactive Edison Wax Cylinder Phonograph
 //    - Tug Down -> Increases Wobble + Momentary Flywheel Drag
 //    - Double-Click -> Resets Current Era Parameters to Realistic Defaults
-//    - Subtle Visual Feedback for ERA, WAX, HORN, WEAR, MOLD & WOBBLE
+//    - Reactive Visuals for ERA, WAX, HORN (Giant Max Scale), WEAR, MOLD & WOBBLE
 // =============================================================================
 class PhonographPlayerComponent : public juce::Component
 {
@@ -438,8 +438,11 @@ public:
         g.setGradientFill(chamberGrad);
         g.fillRoundedRectangle(area, 12.0f);
 
-        g.setColour(juce::Colour(0xff5c4328));
-        g.drawRoundedRectangle(area, 12.0f, 1.5f);
+        // Keep giant max-range horn & sound arcs neatly clipped inside the showcase frame
+        g.saveState();
+        juce::Path chamberClip;
+        chamberClip.addRoundedRectangle(area.reduced(1.5f), 10.5f);
+        g.reduceClipRegion(chamberClip);
 
         const float floorY = area.getBottom() - 16.0f;
         g.setColour(juce::Colour(0xff2d2016));
@@ -477,48 +480,56 @@ public:
         g.addTransform(juce::AffineTransform::rotation(liveTilt, pivotX, pivotY));
 
         // -----------------------------------------------------------------
-        // A. Reactive Brass Morning-Glory Acoustic Horn (Scales & Gleams with HORN)
+        // A. Reactive Brass Morning-Glory Acoustic Horn (+75% Expanded Max Size!)
         // -----------------------------------------------------------------
-        const float hornScale = 0.68f + 0.44f * hornNorm;
+        const float hornScale = 0.54f + 1.18f * hornNorm; // Grows up to 1.72x massive concert horn at 100%
         const float hornMountX = pivotX - 24.0f;
         const float hornMountY = baseCurrentY - 64.0f;
-        const float bellX = pivotX + 100.0f + 38.0f * hornNorm;
-        const float bellY = baseCurrentY - (104.0f + 22.0f * hornNorm);
-        const float bellPulse = 1.0f + liveLevel * (0.025f + 0.055f * hornNorm);
+        const float bellX = pivotX + 86.0f + 94.0f * hornNorm;
+        const float bellY = baseCurrentY - (92.0f + 32.0f * hornNorm);
+        const float bellPulse = 1.0f + liveLevel * (0.025f + 0.065f * hornNorm);
         const float bellRx = (22.0f * hornScale) * bellPulse;
         const float bellRy = (48.0f * hornScale) * bellPulse;
 
-        g.setColour(juce::Colour(0xff3a2f26));
-        g.drawLine(pivotX - 102.0f, baseCurrentY - 16.0f, pivotX - 102.0f, hornMountY - 46.0f, 4.5f);
-        g.drawLine(pivotX - 102.0f, hornMountY - 46.0f, pivotX + 36.0f, hornMountY - 58.0f, 3.5f);
-        g.setColour(juce::Colour(0xffc99a45));
-        g.drawLine(pivotX + 36.0f, hornMountY - 58.0f, pivotX + 36.0f, hornMountY - 26.0f, 2.0f);
+        // Adaptive brass support crane arm that rises & extends with horn size
+        const float craneTopY = hornMountY - (34.0f + 46.0f * hornNorm);
+        const float craneHookX = pivotX + 24.0f + 44.0f * hornNorm;
+        const float craneTipY = craneTopY - (8.0f + 12.0f * hornNorm);
+        const float hornMidTopY = hornMountY - (14.0f + 24.0f * hornNorm);
 
-        if (hornNorm > 0.12f)
+        g.setColour(juce::Colour(0xff3a2f26));
+        g.drawLine(pivotX - 102.0f, baseCurrentY - 16.0f, pivotX - 102.0f, craneTopY, 4.5f);
+        g.drawLine(pivotX - 102.0f, craneTopY, craneHookX, craneTipY, 3.5f);
+        g.setColour(juce::Colour(0xffc99a45));
+        g.drawLine(craneHookX, craneTipY, craneHookX, hornMidTopY, 2.0f);
+
+        // Acoustic brass horn projection wave arcs
+        if (hornNorm > 0.10f)
         {
-            const float waveStrength = hornNorm * (0.14f + 0.65f * liveLevel);
+            const float waveStrength = hornNorm * (0.14f + 0.70f * liveLevel);
             const float wavePhase = std::fmod(mandrelPhase / juce::MathConstants<float>::twoPi, 1.0f);
             for (int w = 0; w < 3; ++w)
             {
                 const float prog = std::fmod(wavePhase + static_cast<float>(w) * 0.333f, 1.0f);
-                const float r = bellRy * 0.65f + prog * (18.0f + 22.0f * hornNorm);
-                const float alpha = (1.0f - prog) * waveStrength * 0.42f;
+                const float r = bellRy * 0.68f + prog * (16.0f + 28.0f * hornNorm);
+                const float alpha = (1.0f - prog) * waveStrength * 0.44f;
 
                 juce::Path arc;
-                arc.addCentredArc(bellX + 6.0f, bellY, r * 0.55f, r, 0.0f,
-                                  -juce::MathConstants<float>::pi * 0.26f,
-                                  juce::MathConstants<float>::pi * 0.26f, true);
+                arc.addCentredArc(bellX + 6.0f, bellY, r * 0.50f, r, 0.0f,
+                                  -juce::MathConstants<float>::pi * 0.25f,
+                                  juce::MathConstants<float>::pi * 0.25f, true);
                 g.setColour(juce::Colour(0xfff6d57a).withAlpha(alpha));
-                g.strokePath(arc, juce::PathStrokeType(1.5f));
+                g.strokePath(arc, juce::PathStrokeType(1.6f));
             }
         }
 
+        // Flared horn cone body
         juce::Path hornBody;
         hornBody.startNewSubPath(hornMountX, hornMountY - 7.0f);
-        hornBody.quadraticTo(pivotX + 42.0f + 10.0f * hornNorm, hornMountY - (20.0f + 10.0f * hornNorm),
+        hornBody.quadraticTo(pivotX + 36.0f + 22.0f * hornNorm, hornMountY - (16.0f + 16.0f * hornNorm),
                              bellX, bellY - bellRy);
         hornBody.lineTo(bellX, bellY + bellRy);
-        hornBody.quadraticTo(pivotX + 50.0f + 8.0f * hornNorm, hornMountY + (8.0f + 6.0f * hornNorm),
+        hornBody.quadraticTo(pivotX + 44.0f + 20.0f * hornNorm, hornMountY + (8.0f + 12.0f * hornNorm),
                              hornMountX, hornMountY + 7.0f);
         hornBody.closeSubPath();
 
@@ -538,22 +549,37 @@ public:
         {
             juce::Path sheen;
             sheen.startNewSubPath(hornMountX + 8.0f, hornMountY - 2.0f);
-            sheen.quadraticTo(pivotX + 44.0f, hornMountY - 12.0f, bellX - 4.0f, bellY - bellRy * 0.35f);
-            g.setColour(juce::Colour(0xfffff3c4).withAlpha(0.10f + 0.30f * hornNorm));
-            g.strokePath(sheen, juce::PathStrokeType(2.0f));
+            sheen.quadraticTo(pivotX + 44.0f + 12.0f * hornNorm, hornMountY - (10.0f + 8.0f * hornNorm),
+                              bellX - 4.0f, bellY - bellRy * 0.36f);
+            g.setColour(juce::Colour(0xfffff3c4).withAlpha(0.10f + 0.34f * hornNorm));
+            g.strokePath(sheen, juce::PathStrokeType(2.2f));
         }
 
         g.setColour(juce::Colour(0xff4d3210));
         g.strokePath(hornBody, juce::PathStrokeType(1.6f));
 
+        // Horn bell opening + fluted Morning-Glory interior ribs
         juce::ColourGradient bellInner(
-            juce::Colour(0xff1a1007), bellX - 4.0f, bellY,
-            hornMid.darker(0.25f), bellX + bellRx, bellY, true);
+            juce::Colour(0xff1a1007), bellX - bellRx * 0.25f, bellY,
+            hornMid.darker(0.20f), bellX + bellRx, bellY, true);
         g.setGradientFill(bellInner);
         g.fillEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f);
 
+        if (hornNorm > 0.25f)
+        {
+            const float throatX = bellX - bellRx * 0.30f;
+            g.setColour(hornHi.withAlpha(0.08f + 0.18f * hornNorm));
+            for (int r = 0; r < 8; ++r)
+            {
+                const float ang = (static_cast<float>(r) / 8.0f) * juce::MathConstants<float>::twoPi;
+                g.drawLine(throatX, bellY,
+                           bellX + std::cos(ang) * bellRx * 0.94f,
+                           bellY + std::sin(ang) * bellRy * 0.94f, 1.0f);
+            }
+        }
+
         g.setColour(hornHi);
-        g.drawEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f, 2.2f + 1.2f * hornNorm);
+        g.drawEllipse(bellX - bellRx, bellY - bellRy, bellRx * 2.0f, bellRy * 2.0f, 2.2f + 1.6f * hornNorm);
 
         // -----------------------------------------------------------------
         // B. Mahogany Wooden Base & Cast-Iron Phonograph Deck
@@ -592,12 +618,11 @@ public:
 
         // -----------------------------------------------------------------
         // C. Tapered Brass Mandrel + Spinning Reactive Wax Cylinder
-        //    (Subtle WAX thickness/grooves, subtle WEAR patina/micro-scuffs, soft MOLD haze)
         // -----------------------------------------------------------------
         const float mandrelLeftX = pivotX - 92.0f;
         const float mandrelY = baseCurrentY - 64.0f;
         const float cylW = 112.0f;
-        const float cylH = 43.0f + 7.0f * waxNorm;
+        const float cylH = 42.0f + 9.5f * waxNorm;
         const float cylJitterY = std::sin(mandrelPhase) * (wobbleNorm * 2.2f);
 
         g.setColour(juce::Colour(0xff27272c));
@@ -616,9 +641,9 @@ public:
 
         const juce::Colour eraBody(era.cylinderBodyHex);
         const juce::Colour eraHi(era.cylinderHighlightHex);
-        const juce::Colour bodyCol = eraBody.interpolatedWith(juce::Colour(0xff865828), waxNorm * 0.18f)
+        const juce::Colour bodyCol = eraBody.interpolatedWith(juce::Colour(0xff865828), waxNorm * 0.22f)
                                          .interpolatedWith(juce::Colour(0xff5c554d), wearNorm * 0.20f);
-        const juce::Colour hiCol = eraHi.interpolatedWith(juce::Colour(0xffd8a862), waxNorm * 0.16f)
+        const juce::Colour hiCol = eraHi.interpolatedWith(juce::Colour(0xffd8a862), waxNorm * 0.20f)
                                        .interpolatedWith(bodyCol.brighter(0.14f), wearNorm * 0.50f);
 
         const float phaseNorm = std::fmod(mandrelPhase / juce::MathConstants<float>::twoPi, 1.0f);
@@ -639,27 +664,26 @@ public:
         g.saveState();
         g.reduceClipRegion(cylPath);
 
-        // 1. Rotating helical grooves (subtly deeper/richer as WAX rises)
-        const float grooveStep = 5.8f - waxNorm * 1.1f;
-        const float grooveThick = 0.75f + waxNorm * 0.95f;
+        // 1. Rotating helical grooves (subtly deeper/chunkier as WAX rises)
+        const float grooveStep = 5.8f - waxNorm * 1.25f;
+        const float grooveThick = 0.75f + waxNorm * 1.15f;
         const float phaseShift = phaseNorm * grooveStep;
-        g.setColour(juce::Colours::black.withAlpha(0.14f + 0.15f * waxNorm));
+        g.setColour(juce::Colours::black.withAlpha(0.14f + 0.17f * waxNorm));
         for (float gx = cylX - grooveStep + phaseShift; gx < cylX + cylW + grooveStep; gx += grooveStep)
             g.drawLine(gx, cylY, gx + 1.8f, cylY + cylH, grooveThick);
 
-        // Subtle warm waxy sheen band when WAX is cranked toward CHUNKY
         if (waxNorm > 0.20f)
         {
             const float bandY = cylY + cylH * (0.22f + 0.08f * std::sin(mandrelPhase));
             juce::ColourGradient waxSheen(
-                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY - 7.0f,
-                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY + 7.0f, false);
-            waxSheen.addColour(0.5, hiCol.brighter(0.25f).withAlpha(0.14f * waxNorm));
+                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY - 8.0f,
+                hiCol.brighter(0.20f).withAlpha(0.0f), cylX, bandY + 8.0f, false);
+            waxSheen.addColour(0.5, hiCol.brighter(0.25f).withAlpha(0.17f * waxNorm));
             g.setGradientFill(waxSheen);
-            g.fillRect(cylX, bandY - 7.0f, cylW, 14.0f);
+            g.fillRect(cylX, bandY - 8.0f, cylW, 16.0f);
         }
 
-        // 2. Subtle WEAR: soft matte played-groove haze + hair-thin micro-scuffs (no thick slashes)
+        // 2. Subtle WEAR: soft matte played-groove patina + hair-thin micro-scuffs
         if (wearNorm > 0.04f)
         {
             juce::ColourGradient matteBand(
@@ -683,7 +707,7 @@ public:
             }
         }
 
-        // 3. Subtle MOLD: soft feathered radial chalky-sage bloom (no hard circles or dots)
+        // 3. Subtle MOLD: soft feathered radial chalky-sage haze
         if (moldNorm > 0.03f)
         {
             static constexpr float bloomX[5] = {0.18f, 0.42f, 0.66f, 0.28f, 0.78f};
@@ -732,7 +756,12 @@ public:
         g.setColour(juce::Colour(0xffebe2cf));
         g.drawLine(repX, repY + 6.0f, repX, cylY + 3.0f, 2.0f);
 
-        g.restoreState();
+        g.restoreState(); // end tilt transform
+        g.restoreState(); // end chamber clip
+
+        // Outer showcase border
+        g.setColour(juce::Colour(0xff5c4328));
+        g.drawRoundedRectangle(area, 12.0f, 1.5f);
 
         // -----------------------------------------------------------------
         // E. Interactive Tug & Era Default Reset Hint
@@ -749,8 +778,8 @@ public:
 private:
     int eraIndex = 0;
     float wobblePercent = 30.0f;
-    float waxPercent = 74.0f;
-    float hornPercent = 70.0f;
+    float waxPercent = 72.0f;
+    float hornPercent = 52.0f;
     float wearPercent = 52.0f;
     float moldPercent = 22.0f;
     float liveLevel = 0.0f;

@@ -38,7 +38,7 @@ public:
     void getStateInformation(juce::MemoryBlock &destData) override;
     void setStateInformation(const void *data, int sizeInBytes) override;
 
-    // Reset tone/mechanical knobs to realistic defaults for the CURRENT era (keeps era & IN/DRY/WET)
+    // Reset tone/mechanical knobs to realistic defaults for the CURRENT era (keeps era & IN/DRY/WET/VOL)
     void resetCurrentEraParameters();
 
     // Interactive GUI <-> DSP real-time telemetry
@@ -85,7 +85,9 @@ private:
 
     juce::AudioBuffer<float> dryBuffer;
 
-    FilterDuplicator eraHPF;
+    // 4th-order (-24 dB/oct) Mechanical Horn HPF & LPF + Brass Horn Resonances + Wax Body
+    FilterDuplicator eraHPF1;
+    FilterDuplicator eraHPF2;
     FilterDuplicator eraLPF1;
     FilterDuplicator eraLPF2;
     FilterDuplicator hornPeak1;
@@ -104,6 +106,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> smoothedInputGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDryGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedWetGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedMasterVol;
 
     std::atomic<float> tugStressTarget{0.0f};
     std::atomic<float> meterAudioLevel{0.0f};

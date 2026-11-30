@@ -30,7 +30,7 @@ juce::Label *VintageBrassLookAndFeel::createSliderTextBox(juce::Slider &slider)
 {
     auto *l = LookAndFeel_V4::createSliderTextBox(slider);
     const bool isMini = static_cast<bool>(slider.getProperties().getWithDefault("miniIO", false));
-    l->setFont(WaxFont::make(isMini ? 12.5f : 13.0f));
+    l->setFont(WaxFont::make(isMini ? 12.0f : 13.0f));
     l->setColour(juce::Label::textColourId, juce::Colour(0xfff0dec0));
     l->setColour(juce::Label::backgroundColourId, juce::Colour(0xff19100a));
     l->setColour(juce::Label::outlineColourId, isMini ? juce::Colour(0xff4c3620) : juce::Colours::transparentBlack);
@@ -194,10 +194,11 @@ WaxCylinderAudioProcessorEditor::WaxCylinderAudioProcessorEditor(WaxCylinderAudi
     motorNoiseToggle.setMouseCursor(juce::MouseCursor::PointingHandCursor);
     addAndMakeVisible(motorNoiseToggle);
 
-    // 5. Minimal FabFilter / FS_DISTORTION_1 Style Footer Strip (IN, DRY, WET)
+    // 5. Minimal Bottom Footer Strip (IN, DRY, WET, VOL)
     configureMiniIOKnob(inputGainSlider, inputGainLabel, "IN", juce::Colour(0xff7fb6c9), true);
     configureMiniIOKnob(dryLevelSlider, dryLevelLabel, "DRY", juce::Colour(0xffd8c29b), false);
     configureMiniIOKnob(wetLevelSlider, wetLevelLabel, "WET", juce::Colour(0xffe8b44c), false);
+    configureMiniIOKnob(masterVolSlider, masterVolLabel, "VOL", juce::Colour(0xfff4e0b8), false);
 
     // 6. Wire APVTS Parameter Attachments
     auto &apvts = audioProcessor.apvts;
@@ -260,9 +261,10 @@ WaxCylinderAudioProcessorEditor::WaxCylinderAudioProcessorEditor(WaxCylinderAudi
     inputGainAtt = std::make_unique<SliderAttachment>(apvts, "inputGain", inputGainSlider);
     dryLevelAtt = std::make_unique<SliderAttachment>(apvts, "dryLevel", dryLevelSlider);
     wetLevelAtt = std::make_unique<SliderAttachment>(apvts, "wetLevel", wetLevelSlider);
+    masterVolAtt = std::make_unique<SliderAttachment>(apvts, "masterVol", masterVolSlider);
     motorNoiseAtt = std::make_unique<ButtonAttachment>(apvts, "motorNoise", motorNoiseToggle);
 
-    // 7. Standalone Audio Looper + Timeline Scrub Bar (matches FS_DISTORTION_1 bottom layout)
+    // 7. Standalone Audio Looper + Timeline Scrub Bar
     if (audioProcessor.isStandalone())
     {
         audioProcessor.tryAutoLoadLastTestAudio();
@@ -275,7 +277,7 @@ WaxCylinderAudioProcessorEditor::WaxCylinderAudioProcessorEditor(WaxCylinderAudi
 
         playAudioButton.setClickingTogglesState(true);
 
-        audioFileLabel.setFont(WaxFont::make(12.5f));
+        audioFileLabel.setFont(WaxFont::make(12.0f));
         audioFileLabel.setColour(juce::Label::textColourId, juce::Colour(0xffb8a07a));
         audioFileLabel.setJustificationType(juce::Justification::centredLeft);
 
@@ -410,7 +412,7 @@ void WaxCylinderAudioProcessorEditor::configureMiniIOKnob(juce::Slider &slider, 
                                                           bool bipolar)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 20);
+    slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 20);
     slider.getProperties().set("miniIO", true);
     slider.getProperties().set("bipolar", bipolar);
     slider.getProperties().set("accentHex", static_cast<int64_t>(accentColour.getARGB()));
@@ -418,7 +420,7 @@ void WaxCylinderAudioProcessorEditor::configureMiniIOKnob(juce::Slider &slider, 
 
     label.setText(title, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centredRight);
-    label.setFont(WaxFont::make(12.5f));
+    label.setFont(WaxFont::make(12.0f));
     label.setColour(juce::Label::textColourId, accentColour);
     addAndMakeVisible(label);
 }
@@ -512,7 +514,7 @@ void WaxCylinderAudioProcessorEditor::paint(juce::Graphics &g)
     g.setColour(juce::Colour(0xff523b22));
     g.drawRoundedRectangle(22.0f, 412.0f, 504.0f, 144.0f, 10.0f, 1.2f);
 
-    // Standalone Timeline Bar backdrop (sits right above bottom footer, matching FS_DISTORTION_1)
+    // Standalone Timeline Bar backdrop
     const int footerY = audioProcessor.isStandalone() ? 614 : 570;
     if (audioProcessor.isStandalone())
     {
@@ -522,7 +524,7 @@ void WaxCylinderAudioProcessorEditor::paint(juce::Graphics &g)
         g.drawHorizontalLine(570, 0.0f, static_cast<float>(getWidth()));
     }
 
-    // Minimal Slim Bottom Footer Bar (IN | DRY | WET inline only, no title/subtitle)
+    // Minimal Slim Bottom Footer Bar (IN | DRY | WET | VOL)
     g.setColour(juce::Colour(0xff130c08));
     g.fillRect(0, footerY, getWidth(), getHeight() - footerY);
     g.setColour(juce::Colour(0xff5a4124));
@@ -567,7 +569,7 @@ void WaxCylinderAudioProcessorEditor::resized()
 
     motorNoiseToggle.setBounds(rightX + 48, 506, rightW - 96, 36);
 
-    // Standalone Timeline Bar + Minimal Bottom I/O Footer (matching FS_DISTORTION_1)
+    // Standalone Timeline Bar + Minimal Bottom I/O & Master Volume Footer
     const int footerY = audioProcessor.isStandalone() ? 614 : 570;
 
     if (audioProcessor.isStandalone())
@@ -577,16 +579,19 @@ void WaxCylinderAudioProcessorEditor::resized()
         timelineSlider.setBounds(182, 579, 530, 26);
         timelineTimeLabel.setBounds(718, 579, 98, 26);
 
-        audioFileLabel.setBounds(24, footerY + 13, 366, 24);
+        audioFileLabel.setBounds(24, footerY + 13, 276, 24);
     }
 
-    // Inline FabFilter / FS_DISTORTION_1 Style Footer Knobs (IN | DRY | WET)
-    inputGainLabel.setBounds(400, footerY + 15, 26, 20);
-    inputGainSlider.setBounds(428, footerY + 6, 102, 38);
+    // Inline Footer Strip: IN | DRY | WET | VOL
+    inputGainLabel.setBounds(308, footerY + 15, 22, 20);
+    inputGainSlider.setBounds(332, footerY + 6, 92, 38);
 
-    dryLevelLabel.setBounds(536, footerY + 15, 34, 20);
-    dryLevelSlider.setBounds(572, footerY + 6, 102, 38);
+    dryLevelLabel.setBounds(430, footerY + 15, 30, 20);
+    dryLevelSlider.setBounds(462, footerY + 6, 92, 38);
 
-    wetLevelLabel.setBounds(680, footerY + 15, 34, 20);
-    wetLevelSlider.setBounds(716, footerY + 6, 102, 38);
+    wetLevelLabel.setBounds(560, footerY + 15, 32, 20);
+    wetLevelSlider.setBounds(594, footerY + 6, 92, 38);
+
+    masterVolLabel.setBounds(692, footerY + 15, 32, 20);
+    masterVolSlider.setBounds(726, footerY + 6, 92, 38);
 }

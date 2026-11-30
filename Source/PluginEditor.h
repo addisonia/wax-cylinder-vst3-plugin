@@ -64,9 +64,9 @@ private:
     juce::Label hornLabel, wearLabel, wobbleLabel, moldLabel;
     juce::ToggleButton motorNoiseToggle{"SPIN NOISE"};
 
-    // Minimal FabFilter / FS_DISTORTION_1 Style Footer Strip (IN, DRY, WET)
-    juce::Slider inputGainSlider, dryLevelSlider, wetLevelSlider;
-    juce::Label inputGainLabel, dryLevelLabel, wetLevelLabel;
+    // Minimal Bottom Footer Strip (IN, DRY, WET, VOL)
+    juce::Slider inputGainSlider, dryLevelSlider, wetLevelSlider, masterVolSlider;
+    juce::Label inputGainLabel, dryLevelLabel, wetLevelLabel, masterVolLabel;
 
     // Standalone Audio Test Bar + Timeline Scrub Slider (only visible in Standalone app)
     juce::TextButton loadAudioButton{"LOAD"};
@@ -83,7 +83,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> wobbleTugAtt;
 
     std::unique_ptr<SliderAttachment> hornAtt, wearAtt, wobbleKnobAtt, moldAtt;
-    std::unique_ptr<SliderAttachment> inputGainAtt, dryLevelAtt, wetLevelAtt;
+    std::unique_ptr<SliderAttachment> inputGainAtt, dryLevelAtt, wetLevelAtt, masterVolAtt;
     std::unique_ptr<ButtonAttachment> motorNoiseAtt;
 
     int currentEraIndex = 0;
